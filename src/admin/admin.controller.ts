@@ -25,6 +25,7 @@ import { AdminReferralsService } from './admin-referrals.service';
 import { AdminBazaarService } from './admin-bazaar.service';
 import { AdminTeamService } from './admin-team.service';
 import { uuidParamPipe } from './admin-uuid-param.pipe';
+import { activityQuerySchema, ActivityQuery } from './admin.schemas';
 import { daysQuerySchema, DaysQuery } from './admin.schemas';
 import { FacilitatorSpendGuardService } from '../facilitator/facilitator-spend-guard.service';
 import { AuthService } from '../auth/auth.service';
@@ -808,24 +809,16 @@ export class AdminController {
   @ApiQuery({ name: 'to', required: false, type: 'string', description: 'Only actions at or before this ISO 8601 timestamp' })
   @ApiResponse({ status: 200, description: 'Array of admin action records.' })
   @ApiResponse({ status: 401, description: 'Not authenticated as admin.' })
-  recentActivity(
-    @Query('admin_id') adminId?: string,
-    @Query('action') action?: string,
-    @Query('target_type') targetType?: string,
-    @Query('target_id') targetId?: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    @Query(new ZodValidationPipe(listQuerySchema)) query: ListQuery = { limit: undefined, offset: undefined },
-  ) {
+  recentActivity(@Query(new ZodValidationPipe(activityQuerySchema)) q: ActivityQuery) {
     return this.actions.recent({
-      adminId,
-      action,
-      targetType,
-      targetId,
-      from,
-      to,
-      limit: query.limit,
-      offset: query.offset,
+      adminId: q.admin_id,
+      action: q.action,
+      targetType: q.target_type,
+      targetId: q.target_id,
+      from: q.from,
+      to: q.to,
+      limit: q.limit,
+      offset: q.offset,
     });
   }
 }
