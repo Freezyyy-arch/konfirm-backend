@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { pool } from '../db/pool';
 import type { AuditHook } from './admin-actions.service';
 
@@ -38,6 +38,29 @@ export class AdminReconcilerService {
     }));
   }
 
+  async rewind(target: string) {
+    // Read and write under one row lock (#451).
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(`SELECT value FROM reconciler_state WHERE key = 'cursor' FOR UPDATE`);
+      if (rows.length === 0) throw new NotFoundException('reconciler cursor not initialised');
+      const current = rows[0].value;
+      assertNotForward(current, target);
+
+      const { rows: updated } = await client.query(
+        `UPDATE reconciler_state SET value = $1, updated_at = NOW() WHERE key = 'cursor' RETURNING value, updated_at`,
+        [target],
+      );
+      if (updated.length === 0) throw new NotFoundException('reconciler cursor not initialised');
+      await client.query('COMMIT');
+      return { previous: current, ...updated[0] };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
   // The audit hook runs in the same transaction as the cursor update so the
   // audit row and the rewind commit or roll back together (#529).
   async rewind(target: string, audit?: AuditHook<{ previous: string; value: string; updated_at: Date }>) {
